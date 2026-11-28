@@ -20,6 +20,10 @@ _STORAGE = os.path.join(_TMPDIR, "storage")
 os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_DB}"
 os.environ["ENV"] = "test"
 os.environ["STORAGE_ROOT"] = _STORAGE
+# Small enough for the upload-size tests to stay fast; read before any app import.
+os.environ["MAX_UPLOAD_SIZE_BYTES"] = "1048576"
+# The suite exercises the login endpoint more often than production ever should.
+os.environ["LOGIN_RATE_LIMIT_PER_MINUTE"] = "1000"
 
 import pytest  # noqa: E402
 

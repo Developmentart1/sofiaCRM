@@ -1,6 +1,7 @@
 """FastAPI dependencies for authenticated requests — simple, no Annotated."""
 
 from dataclasses import dataclass
+from datetime import UTC
 
 from fastapi import Cookie, Header
 from starlette.datastructures import Headers
@@ -10,6 +11,7 @@ from core.database import SessionLocal
 from core.errors import UnauthorizedError
 from core.security import decode_access_token
 from core.tenant import reset_org, reset_user_id, set_org, set_user_id
+from .domain import User
 
 
 @dataclass(frozen=True)
@@ -91,18 +93,39 @@ def get_current_user(
     if not token:
         raise UnauthorizedError("missing credentials (Bearer token or access_token cookie)")
     payload = decode_access_token(token)
-    sub = payload.get("sub")
-    org = payload.get("org")
-    role = payload.get("role")
-    if not sub or not org or not role:
+    sub = str(payload.get("sub") or "")
+    org = str(payload.get("org") or "")
+    if not sub or not org:
         raise UnauthorizedError("token missing required claims")
-    set_org(str(org))
+
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(
+            User.id == sub,
+            User.organization_id == org,
+            User.is_active.is_(True),
+        ).first()
+    finally:
+        db.close()
+    if user is None:
+        raise UnauthorizedError("user is inactive or no longer belongs to this organization")
+    issued_at = payload.get("iat")
+    if issued_at is not None:
+        # Compare in whole UTC seconds: iat is serialized as an integer, and the
+        # stored updated_at is a naive UTC datetime.
+        updated = user.updated_at
+        if updated.tzinfo is None:
+            updated = updated.replace(tzinfo=UTC)
+        if int(updated.timestamp()) > int(float(issued_at)):
+            raise UnauthorizedError("session is no longer valid")
+
+    set_org(org)
     return CurrentUser(
-        id=str(sub),
-        organization_id=str(org),
-        role=str(role),
-        email=str(payload.get("email", "")),
-        full_name=str(payload.get("name", "")),
+        id=user.id,
+        organization_id=user.organization_id,
+        role=user.role,
+        email=user.email,
+        full_name=user.full_name,
     )
 
 

@@ -225,10 +225,27 @@ def _org_claim(token: str) -> str | None:
         return None
 
 
+def _client_ip(scope) -> str:
+    """Real client IP.
+
+    Behind nginx the TCP peer is always 127.0.0.1, which made every visitor
+    share one rate-limit bucket. nginx overwrites X-Real-IP with the
+    CF-Connecting-IP value from the tunnel and only nginx can reach uvicorn
+    (loopback), so the header is trusted; fall back to the socket peer.
+    """
+    for k, v in scope.get("headers", []):
+        if k == b"x-real-ip":
+            ip = v.decode(errors="ignore").strip()
+            if ip:
+                return ip
+    return scope.get("client", ("anon",))[0]
+
+
 class SecurityGuardMiddleware:
     """ASGI middleware: detección + respuesta inicial por vulnerabilidad."""
 
     def __init__(self, app, *, per_minute: int | None = None,
+                 login_per_minute: int | None = None,
                  evidence_log: str | None = None):
         self.app = app
         if per_minute is None:
@@ -237,7 +254,14 @@ class SecurityGuardMiddleware:
                 per_minute = get_settings().rate_limit_per_minute
             except Exception:  # noqa: BLE001
                 per_minute = 120
+        if login_per_minute is None:
+            try:
+                from core.config import get_settings
+                login_per_minute = get_settings().login_rate_limit_per_minute
+            except Exception:  # noqa: BLE001
+                login_per_minute = 20
         self.limiter = _RateLimiter(per_minute)
+        self.login_limiter = _RateLimiter(login_per_minute)
         self.evidence_log = evidence_log or os.getenv(
             "SECURITY_EVIDENCE_LOG", "security_evidence.jsonl"
         )
@@ -293,12 +317,19 @@ class SecurityGuardMiddleware:
                           "request sin credenciales a ruta protegida", critical=True)
             return _asgi_json(scope, 401, "unauthorized", "authentication required"), receive
 
-        # Rate limit por identidad + endpoint.
-        ident = scope.get("client", ("anon",))[0]
+        # Rate limit por identidad + endpoint. Login gets its own tighter
+        # bucket: brute force must not ride the general 120/min allowance.
+        ident = _client_ip(scope)
         org = _org_claim(token) or "unknown"
-        if not self.limiter.allow(f"{org}|{ident}|{path}"):
+        if path.endswith(("/users/login", "/users/login/company")):
+            allowed = self.login_limiter.allow(f"login|{ident}")
+            limit = self.login_limiter.per_minute
+        else:
+            allowed = self.limiter.allow(f"{org}|{ident}|{path}")
+            limit = self.limiter.per_minute
+        if not allowed:
             self._finding("rate_limit", scope,
-                          f"superado límite de {self.limiter.per_minute}/min en {path}")
+                          f"superado límite de {limit}/min en {path}")
             return _asgi_json(scope, 429, "rate_limited", "too many requests"), receive
 
         # Body (solo JSON/urlencoded; multipart se salta — uploads grandes).

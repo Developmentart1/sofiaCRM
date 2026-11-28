@@ -12,7 +12,7 @@ from core.security import (
 from modules.organizations.repository import OrganizationRepository
 from .domain import User
 from .repository import UserRepository
-from .schemas import LoginRequest, LoginResponse, UserCreate, UserRead, UserUpdate
+from .schemas import LoginRequest, LoginResult, UserCreate, UserRead, UserUpdate
 
 
 class UserService:
@@ -65,7 +65,7 @@ class UserService:
         self.repo.update(user, password_hash=hash_password(new))
         self.db.commit()
 
-    def login(self, payload: LoginRequest) -> LoginResponse:
+    def login(self, payload: LoginRequest) -> LoginResult:
         """Cross-tenant login: look up org by slug, then user by email+password."""
         org_repo = OrganizationRepository(self.db)
         org = org_repo.get_by_slug(payload.organization_slug)
@@ -89,9 +89,9 @@ class UserService:
             organization_id=user.organization_id,
             role=user.role,
         )
-        return LoginResponse(access_token=token, user=UserRead.model_validate(user))
+        return LoginResult(access_token=token, user=UserRead.model_validate(user))
 
-    def login_company(self, organization_slug: str, password: str) -> LoginResponse:
+    def login_company(self, organization_slug: str, password: str) -> LoginResult:
         """Login the organization's admin using company + password."""
         org = OrganizationRepository(self.db).get_by_slug(organization_slug)
         if not org.is_active:
@@ -106,7 +106,7 @@ class UserService:
             raise UnauthorizedError("invalid company credentials")
         self.repo.touch_login(user)
         token = create_access_token(subject=user.id, organization_id=user.organization_id, role=user.role)
-        return LoginResponse(access_token=token, user=UserRead.model_validate(user))
+        return LoginResult(access_token=token, user=UserRead.model_validate(user))
 
     def get(self, user_id: str) -> UserRead:
         return UserRead.model_validate(self.repo.get(user_id))

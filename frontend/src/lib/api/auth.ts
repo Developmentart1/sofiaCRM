@@ -4,8 +4,6 @@ import type { LoginPayload, SignupPayload, User } from "@/lib/types/api";
 // Session is cookie-based (HttpOnly `access_token` cookie). The frontend
 // never holds the JWT in memory — the cookie is the single source of truth.
 export interface AuthResponse {
-  access_token: string;
-  token_type: string;
   user: User;
 }
 

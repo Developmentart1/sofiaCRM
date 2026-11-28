@@ -16,6 +16,8 @@ from core.event_bus import (
     get_bus,
 )
 from core.tenant import current_org_id
+from modules.contacts.domain import Company, Contact
+from modules.users.domain import User
 from .domain import Opportunity
 from .schemas import OpportunityCreate, OpportunityUpdate, StageTransition
 
@@ -96,8 +98,16 @@ class OpportunityService:
             raise NotFoundError(f"opportunity {opp_id} not found")
         return o
 
+    def _validate_tenant_refs(self, data: OpportunityCreate | OpportunityUpdate, org: str) -> None:
+        values = data.model_dump(exclude_unset=True)
+        checks = ((Contact, values.get("contact_id"), "contact"), (Company, values.get("company_id"), "company"), (User, values.get("assigned_user_id"), "assigned user"))
+        for model, identifier, label in checks:
+            if identifier and not self.db.query(model.id).filter(model.id == identifier, model.organization_id == org).first():
+                raise NotFoundError(f"{label} not found")
+
     def create_opportunity(self, data: OpportunityCreate) -> Opportunity:
         org = current_org_id()
+        self._validate_tenant_refs(data, org)
         stage = self._get_stage(data.stage_id)
         pipeline = self._get_pipeline(data.pipeline_id)
 
@@ -133,6 +143,7 @@ class OpportunityService:
 
     def update_opportunity(self, opp_id: str, data: OpportunityUpdate) -> Opportunity:
         o = self.get_opportunity(opp_id)
+        self._validate_tenant_refs(data, current_org_id())
         for k, v in data.model_dump(exclude_unset=True).items():
             setattr(o, k, v)
         # RB-010: recalculate weighted value if estimated_value or probability changed

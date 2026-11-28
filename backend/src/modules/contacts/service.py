@@ -13,6 +13,7 @@ from modules.activities.domain import Activity
 from modules.documents.domain import Document
 from modules.opportunities.domain import Opportunity
 from modules.tasks.domain import Task
+from modules.users.domain import User
 from .domain import Company, Contact
 from .schemas import CompanyCreate, ContactCreate, ContactUpdate
 
@@ -71,9 +72,21 @@ class ContactService:
             raise NotFoundError(f"contact {contact_id} not found")
         return c
 
+    def _validate_tenant_refs(self, company_id: str | None, assigned_user_id: str | None, org: str) -> None:
+        if company_id and not self.db.query(Company.id).filter(
+            Company.id == company_id, Company.organization_id == org, Company.deleted_at.is_(None)
+        ).first():
+            raise NotFoundError("company not found")
+        if assigned_user_id and not self.db.query(User.id).filter(
+            User.id == assigned_user_id, User.organization_id == org, User.is_active.is_(True)
+        ).first():
+            raise NotFoundError("assigned user not found")
+
     def create_contact(self, data: ContactCreate) -> Contact:
         org = current_org_id()
         vals = data.model_dump()
+        self._validate_tenant_refs(vals.get("company_id"), vals.get("assigned_user_id"), org)
+
         vals["organization_id"] = org
         if vals.get("email"):
             vals["email_normalized"] = vals["email"].lower().strip()
@@ -98,7 +111,9 @@ class ContactService:
         org = current_org_id()
         c = self.get_contact(contact_id)
         changed_fields: list[str] = []
-        for k, v in data.model_dump(exclude_unset=True).items():
+        updates = data.model_dump(exclude_unset=True)
+        self._validate_tenant_refs(updates.get("company_id"), updates.get("assigned_user_id"), org)
+        for k, v in updates.items():
             if getattr(c, k, None) != v:
                 changed_fields.append(k)
             setattr(c, k, v)
