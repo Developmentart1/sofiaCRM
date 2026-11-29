@@ -25,7 +25,8 @@ COPY deploy/sofia/start.sh /usr/local/bin/sofia-start
 RUN chmod +x /usr/local/bin/sofia-start && mkdir -p /app/data /run/nginx \
  && nginx -t \
  && useradd --system --uid 10001 --create-home appuser \
- && chown -R appuser:appuser /var/cache/nginx \
+ && mkdir -p /var/cache/nginx /var/lib/nginx \
+ && chown -R appuser:appuser /var/cache/nginx /var/lib/nginx \
  && setpriv --reuid=appuser --regid=appuser --init-groups true
 
 EXPOSE 8080

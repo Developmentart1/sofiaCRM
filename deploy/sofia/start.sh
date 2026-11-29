@@ -1,10 +1,10 @@
 #!/bin/sh
 set -eu
-mkdir -p /app/data /run/nginx /var/cache/nginx
+mkdir -p /app/data /run/nginx /var/cache/nginx /var/lib/nginx
 
 # The mounted data volume can be root-owned: fix it, then drop privileges for
 # every long-running process (uvicorn, next, cloudflared, nginx).
-chown -R appuser:appuser /app/data /run/nginx /var/cache/nginx
+chown -R appuser:appuser /app/data /run/nginx /var/cache/nginx /var/lib/nginx
 
 if [ ! -f /app/data/.migrated ]; then
   cd /app/backend
