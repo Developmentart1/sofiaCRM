@@ -57,6 +57,6 @@
     "typescript": "^5.6.3"
   },
   "pnpm": {
-    "onlyBuiltDependencies": ["@openrouter/sdk"]
+    "onlyBuiltDependencies": ["@openrouter/sdk", "unrs-resolver"]
   }
 }
