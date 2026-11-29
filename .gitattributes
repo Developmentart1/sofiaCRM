@@ -1,0 +1,7 @@
+# git archive must export LF: core.autocrlf=true smudges CRLF into archives
+# on Windows, and a CRLF shebang makes exec fail with "not found" in Linux.
+* text=auto
+*.sh text eol=lf
+*.conf text eol=lf
+*.yaml text eol=lf
+Dockerfile text eol=lf
