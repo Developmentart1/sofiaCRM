@@ -5,7 +5,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 python3
 
 # Reproducible installs: npm cannot consume pnpm-lock.yaml, so use pnpm with
 # the committed lockfile (the build fails if package.json and lock drift).
-COPY frontend/package.json frontend/pnpm-lock.yaml frontend/
+# pnpm-workspace.yaml carries allowBuilds (pnpm 11 strictDepBuilds).
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml frontend/
 RUN cd frontend && npm install -g pnpm@11.24.0 --no-audit --no-fund && pnpm install --frozen-lockfile
 COPY frontend/ frontend/
 ARG NEXT_PUBLIC_API_URL=/api
