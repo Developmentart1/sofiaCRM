@@ -1,4 +1,4 @@
-FROM node:20-bookworm AS build
+FROM node:22-bookworm AS build
 
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv python3-pip nginx ca-certificates curl gnupg && mkdir -p --mode=0755 /usr/share/keyrings && curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg -o /usr/share/keyrings/cloudflare-main.gpg && printf '%s\n' 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' > /etc/apt/sources.list.d/cloudflared.list && apt-get update && apt-get install -y --no-install-recommends cloudflared && rm -rf /var/lib/apt/lists/* && setpriv --version
