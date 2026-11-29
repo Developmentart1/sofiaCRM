@@ -56,7 +56,7 @@ def decode_access_token(token: str) -> dict[str, Any]:
     try:
         return jwt.decode(token, _settings.jwt_secret, algorithms=[_settings.jwt_algorithm])
     except JWTError as exc:
-        raise UnauthorizedError("invalid or expired token", details={"reason": str(exc)}) from exc
+        raise UnauthorizedError("invalid or expired token") from exc
 
 
 def sign_storage_url(path: str) -> str:

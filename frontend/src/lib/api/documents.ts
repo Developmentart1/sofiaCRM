@@ -12,7 +12,12 @@ export interface DocumentFilters {
   page_size?: number;
 }
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL;
+
+function apiBase(): string {
+  if (!API_BASE) throw new Error("API URL is not configured");
+  return API_BASE;
+}
 
 export const documentsApi = {
   async list(filters: DocumentFilters = {}): Promise<PaginatedResponse<Document>> {
@@ -34,7 +39,7 @@ export const documentsApi = {
     if (payload.opportunity_id) form.append("opportunity_id", payload.opportunity_id);
     if (payload.company_id) form.append("company_id", payload.company_id);
     if (payload.folder) form.append("folder", payload.folder);
-    const res = await fetch(`${API_BASE}/api/documents`, {
+    const res = await fetch(`${apiBase()}/api/documents`, {
       method: "POST",
       body: form,
       credentials: "include",
@@ -49,6 +54,6 @@ export const documentsApi = {
     return api.delete<void>(`/api/documents/${id}`);
   },
   async downloadUrl(id: string): Promise<string> {
-    return `${API_BASE}/api/documents/${id}/download`;
+    return `${apiBase()}/api/documents/${id}/download`;
   },
 };

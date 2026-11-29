@@ -16,7 +16,8 @@ import { APP_NAME } from "@/lib/config";
 function getNextUrl(): string {
   if (typeof window === "undefined") return "/dashboard";
   const p = new URLSearchParams(window.location.search);
-  return p.get("next") || "/dashboard";
+  const next = p.get("next") || "/dashboard";
+  return next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
 }
 
 export default function LoginPage() {

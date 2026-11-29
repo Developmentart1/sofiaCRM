@@ -39,6 +39,7 @@ class Settings(BaseSettings):
 
     # Rate limiting
     rate_limit_per_minute: int = Field(default=120)
+    login_rate_limit_per_minute: int = Field(default=20)
 
     # Logging
     log_level: str = Field(default="INFO")
@@ -48,6 +49,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _reject_default_secrets_outside_dev(self) -> "Settings":
+        # Allowlist regardless of environment: decode must never accept an
+        # algorithm that was not explicitly approved here.
+        if self.jwt_algorithm not in {"HS256"}:
+            raise ValueError("JWT_ALGORITHM must be HS256")
         if self.env in ("development", "test"):
             return self
         if self.jwt_secret == DEFAULT_JWT_SECRET:

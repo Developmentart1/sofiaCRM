@@ -60,10 +60,10 @@ def create_app() -> FastAPI:
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
+        allow_origins=_settings.cors_origin_list,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization", "X-Requested-With"],
     )
 
     # Bind the org ContextVar in the event loop (see OrgContextMiddleware docs).
@@ -122,7 +122,18 @@ def create_app() -> FastAPI:
     async def _validation_handler(_request: Request, exc: RequestValidationError) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            content={"error": {"code": "validation_error", "message": "validation failed", "details": {"errors": exc.errors()}}},
+            content={
+                "error": {
+                    "code": "validation_error",
+                    "message": "validation failed",
+                    "details": {
+                        "errors": [
+                            {"loc": error.get("loc"), "type": error.get("type"), "msg": error.get("msg")}
+                            for error in exc.errors()
+                        ]
+                    },
+                }
+            },
         )
 
     @app.exception_handler(IntegrityError)

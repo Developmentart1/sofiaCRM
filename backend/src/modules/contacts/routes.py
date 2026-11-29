@@ -1,7 +1,8 @@
 """Contacts routes — CRUD for contacts and companies."""
-from fastapi import APIRouter, Depends, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
+from core.config import get_settings
 from core.rbac import Permission, require_permission
 from modules.users.auth_deps import CurrentUser, get_current_user, get_db_session
 from .schemas import CompanyCreate, CompanyRead, ContactCreate, ContactRead, ContactUpdate
@@ -151,6 +152,14 @@ async def import_contacts(
     db: Session = Depends(get_db_session),
 ):
     require_permission(current.role, Permission.CONTACT_CREATE)
-    contents = await file.read()
-    file_content = contents.decode("utf-8")
+    # Bound the upload BEFORE buffering it: read in chunks and abort at the cap.
+    max_bytes = get_settings().max_upload_size_bytes
+    chunks: list[bytes] = []
+    total = 0
+    while chunk := await file.read(1024 * 1024):
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(status_code=413, detail=f"file exceeds {max_bytes} bytes")
+        chunks.append(chunk)
+    file_content = b"".join(chunks).decode("utf-8")
     return ContactService(db).import_csv(file_content)

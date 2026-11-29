@@ -29,13 +29,14 @@ async def public(request):
     return JSONResponse({"status": "ok"})
 
 
-def make_client(per_minute=120):
+def make_client(per_minute=120, login_per_minute=1000):
     app = Starlette(routes=[
         Route("/api/health", public),
         Route("/api/v1/echo", echo, methods=["POST", "GET"]),
         Route("/api/v1/leaky", leaky),
     ])
     app.add_middleware(SecurityGuardMiddleware, per_minute=per_minute,
+                       login_per_minute=login_per_minute,
                        evidence_log=EVIDENCE)
     return TestClient(app, raise_server_exceptions=False)
 
@@ -93,6 +94,36 @@ def test_rate_limit_429():
     for _ in range(3):
         assert c.get("/api/v1/echo", headers=auth()).status_code == 200
     assert c.get("/api/v1/echo", headers=auth()).status_code == 429
+
+
+def test_client_ip_prefiere_x_real_ip():
+    from core.security_guard import _client_ip
+    scope = {"headers": [(b"x-real-ip", b"203.0.113.7")], "client": ("127.0.0.1", 9)}
+    assert _client_ip(scope) == "203.0.113.7"
+    assert _client_ip({"headers": [], "client": ("127.0.0.1", 9)}) == "127.0.0.1"
+
+
+def test_rate_limit_separado_por_x_real_ip():
+    """Two visitors behind the same proxy must not share one bucket."""
+    c = make_client(per_minute=2)
+    for _ in range(2):
+        r = c.get("/api/v1/echo", headers=auth(**{"X-Real-IP": "1.1.1.1"}))
+        assert r.status_code == 200, r.text
+    r = c.get("/api/v1/echo", headers=auth(**{"X-Real-IP": "1.1.1.1"}))
+    assert r.status_code == 429, r.text
+    # A different visitor is unaffected by the first one's exhaustion.
+    r = c.get("/api/v1/echo", headers=auth(**{"X-Real-IP": "2.2.2.2"}))
+    assert r.status_code == 200, r.text
+
+
+def test_login_uses_own_tighter_bucket():
+    c = make_client(per_minute=1000, login_per_minute=2)
+    for _ in range(2):
+        c.get("/api/v1/users/login", headers=auth())  # 404 (no route) is fine
+    r = c.get("/api/v1/users/login", headers=auth())
+    assert r.status_code == 429, r.text
+    # The general bucket still has plenty of room on another path.
+    assert c.get("/api/v1/echo", headers=auth()).status_code == 200
 
 
 def test_insecure_output_campos_eliminados():

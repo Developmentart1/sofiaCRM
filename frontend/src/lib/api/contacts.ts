@@ -47,8 +47,10 @@ export const contactsApi = {
   async importCsv(file: File): Promise<{ created: number; updated: number; errors: Array<{ row: number; error: string }> }> {
     const form = new FormData();
     form.append("file", file);
+    const apiBase = process.env.NEXT_PUBLIC_API_URL;
+    if (!apiBase) throw new Error("API URL is not configured");
     const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/contacts/import`,
+      `${apiBase}/api/v1/contacts/import`,
       { method: "POST", body: form, credentials: "include" }
     );
     if (!res.ok) {

@@ -74,14 +74,20 @@ def test_login_valid_sets_httponly_cookie(client):
     resp = _login(client, ctx)
     assert resp.status_code == 200, resp.text
     body = resp.json()
-    assert body.get("access_token"), body
-    assert body.get("token_type") == "bearer"
+    # Cookie-only contract: the JWT must NOT be in the JSON body.
+    assert "access_token" not in body, body
+    assert "token_type" not in body, body
     assert body["user"]["id"] == ctx["user_id"]
 
     set_cookie = resp.headers.get("set-cookie", "")
     assert "access_token=" in set_cookie, set_cookie
     assert "httponly" in set_cookie.lower(), set_cookie
     assert "samesite=lax" in set_cookie.lower(), set_cookie
+
+    # The HttpOnly cookie alone authenticates /me.
+    resp = client.get("/api/v1/users/me")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["id"] == ctx["user_id"]
 
 
 def test_login_wrong_password_401_no_cookie(client):
@@ -153,7 +159,8 @@ def test_change_password_wrong_then_correct(client):
 
     login = _login(client, ctx)
     assert login.status_code == 200, login.text
-    token = login.json()["access_token"]
+    token = login.cookies.get("access_token")
+    assert token, login.headers.get("set-cookie", "")
 
     # Wrong current password → error, no change.
     resp = client.post(
